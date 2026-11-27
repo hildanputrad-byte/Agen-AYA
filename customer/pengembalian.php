@@ -1,0 +1,15 @@
+<?php
+require_once __DIR__.'/../config/config.php'; $c=require_customer();
+if($_SERVER['REQUEST_METHOD']==='POST'){
+ check_csrf(); $oid=(int)($_POST['order_id']??0); $type=(string)($_POST['request_type']??''); $reason=trim((string)($_POST['reason']??''));
+ $q=db()->prepare("SELECT id FROM orders WHERE id=? AND customer_id=? AND payment_status='Dibayar' AND order_status<>'Dibatalkan'");
+ $q->execute([$oid,$c['id']]);
+ if(!$q->fetch()||!in_array($type,['Pengembalian','Penukaran'],true)||$reason===''){flash('error','Pesanan atau data permintaan tidak valid.');}
+ else {$q=db()->prepare('INSERT INTO return_exchanges(order_id,customer_id,request_type,reason,customer_note) VALUES(?,?,?,?,?)');$q->execute([$oid,$c['id'],$type,$reason,trim((string)($_POST['customer_note']??''))]);flash('success','Permintaan berhasil dikirim dan menunggu pemeriksaan admin.');}
+ redirect('pengembalian.php');
+}
+$q=db()->prepare("SELECT * FROM orders WHERE customer_id=? AND payment_status='Dibayar' AND order_status<>'Dibatalkan' ORDER BY id DESC");$q->execute([$c['id']]);$orders=$q->fetchAll();
+$q=db()->prepare('SELECT r.*,o.order_number FROM return_exchanges r JOIN orders o ON o.id=r.order_id WHERE r.customer_id=? ORDER BY r.id DESC');$q->execute([$c['id']]);$requests=$q->fetchAll();
+$flash=take_flash();
+?>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengembalian & Penukaran</title><link rel="stylesheet" href="../assets/css/app.css?v=aya-mobile-fix-20261126">\n        <?php if (site_setting('favicon_path') !== ''): ?><link rel="icon" href="../<?= e(site_setting('favicon_path')) ?>"><?php endif; ?></head><body><?php include '../components/customer_nav.php';?><main class="container section"><h1>Pengembalian & Penukaran</h1><?php if($flash):?><div class="flash <?=$flash['type']?>"><?=e($flash['message'])?></div><?php endif;?><section class="card"><h2>Ajukan Permintaan</h2><form method="post"><?=csrf_field()?><label>Pesanan</label><select name="order_id" required><option value="">Pilih pesanan</option><?php foreach($orders as $o):?><option value="<?=$o['id']?>"><?=e($o['order_number'])?> — <?=e($o['created_at'])?></option><?php endforeach;?></select><label>Jenis Permintaan</label><select name="request_type" required><option>Pengembalian</option><option>Penukaran</option></select><label>Alasan</label><textarea name="reason" required rows="3"></textarea><label>Catatan tambahan</label><textarea name="customer_note" rows="2"></textarea><button class="btn btn-primary">Kirim Permintaan</button></form></section><section class="card"><h2>Riwayat Permintaan</h2><?php foreach($requests as $r):?><p><b><?=e($r['order_number'])?> · <?=e($r['request_type'])?></b> — <?=e($r['status'])?><br><?=e($r['reason'])?><?php if($r['admin_note']):?><br><small>Catatan admin: <?=e($r['admin_note'])?></small><?php endif;?></p><hr><?php endforeach;?><?php if(!$requests):?><p>Belum ada permintaan.</p><?php endif;?></section></main></body></html>

@@ -1,0 +1,16 @@
+<?php
+$page_title='Analitik & Statistik';require '_head.php';$pdo=db();
+$visits=(int)$pdo->query("SELECT COUNT(*) FROM visitor_logs WHERE visited_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)")->fetchColumn();
+$unique=(int)$pdo->query("SELECT COUNT(DISTINCT visitor_hash) FROM visitor_logs WHERE visited_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)")->fetchColumn();
+$sales=(float)$pdo->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE payment_status='Dibayar' AND order_status<>'Dibatalkan' AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)")->fetchColumn();
+$orderCount=(int)$pdo->query("SELECT COUNT(*) FROM orders WHERE created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)")->fetchColumn();
+$daily=$pdo->query("SELECT DATE(created_at) day,COUNT(*) orders,COALESCE(SUM(CASE WHEN payment_status='Dibayar' AND order_status<>'Dibatalkan' THEN total ELSE 0 END),0) sales FROM orders WHERE created_at>=DATE_SUB(CURDATE(),INTERVAL 29 DAY) GROUP BY DATE(created_at) ORDER BY day")->fetchAll();
+$top=$pdo->query("SELECT product_name,SUM(quantity) qty,SUM(total) revenue FROM order_items GROUP BY product_name ORDER BY qty DESC,revenue DESC LIMIT 10")->fetchAll();
+$popular=$pdo->query("SELECT page_path,COUNT(*) hits FROM visitor_logs WHERE visited_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) GROUP BY page_path ORDER BY hits DESC LIMIT 10")->fetchAll();
+?>
+<div class="admin-top"><div><span class="eyebrow">BUSINESS INTELLIGENCE</span><h1>Analitik & Statistik</h1><p class="muted">Ringkasan 30 hari terakhir.</p></div></div>
+<div class="admin-grid"><div class="stat"><span>Pengunjung / Kunjungan</span><strong><?=$visits?></strong></div><div class="stat"><span>Pengunjung Unik</span><strong><?=$unique?></strong></div><div class="stat"><span>Penjualan Dibayar</span><strong><?=rupiah($sales)?></strong></div><div class="stat"><span>Total Pesanan</span><strong><?=$orderCount?></strong></div></div>
+<div class="admin-card"><h2>Laporan Penjualan Harian</h2><div class="table-wrap"><table class="table"><thead><tr><th>Tanggal</th><th>Pesanan</th><th>Penjualan Dibayar</th></tr></thead><tbody><?php foreach($daily as $d):?><tr><td><?=e($d['day'])?></td><td><?=$d['orders']?></td><td><?=rupiah($d['sales'])?></td></tr><?php endforeach;?><?php if(!$daily):?><tr><td colspan="3">Belum ada data penjualan.</td></tr><?php endif;?></tbody></table></div></div>
+<div class="admin-card"><h2>Produk Terlaris</h2><div class="table-wrap"><table class="table"><thead><tr><th>Produk</th><th>Jumlah Terjual</th><th>Nilai Penjualan</th></tr></thead><tbody><?php foreach($top as $t):?><tr><td><?=e($t['product_name'])?></td><td><?=$t['qty']?></td><td><?=rupiah($t['revenue'])?></td></tr><?php endforeach;?><?php if(!$top):?><tr><td colspan="3">Belum ada data produk terjual.</td></tr><?php endif;?></tbody></table></div></div>
+<div class="admin-card"><h2>Laporan Pengunjung per Halaman</h2><div class="table-wrap"><table class="table"><thead><tr><th>Halaman</th><th>Kunjungan</th></tr></thead><tbody><?php foreach($popular as $v):?><tr><td><?=e($v['page_path'])?></td><td><?=$v['hits']?></td></tr><?php endforeach;?><?php if(!$popular):?><tr><td colspan="2">Belum ada data pengunjung.</td></tr><?php endif;?></tbody></table></div><p class="muted">Pengunjung dicatat setelah tabel visitor_logs dibuat. Identitas disimpan sebagai hash, bukan alamat IP mentah.</p></div>
+<?php require '_foot.php';?>
